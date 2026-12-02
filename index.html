@@ -1,1 +1,251 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ANIMORA - Anime Streaming</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080c0b;color:#f3fff8;font-family:Arial,sans-serif}
+header{height:70px;padding:0 5%;display:flex;align-items:center;justify-content:space-between;background:#101713;border-bottom:1px solid #193b2a;position:sticky;top:0;z-index:5}
+.logo{font-size:25px;font-weight:900;color:#30f58b;letter-spacing:2px}
+nav a{color:#ddd;text-decoration:none;margin-left:18px;font-size:14px}
+.hero{padding:65px 7%;background:linear-gradient(90deg,#07120c,#102b1c 65%,#080c0b)}
+.hero h1{font-size:43px;margin:0 0 12px}
+.hero h1 span{color:#36f58b}
+.hero p{color:#b7c8bd;max-width:550px;line-height:1.6}
+.btn{background:#26e982;color:#06130b;border:0;border-radius:7px;padding:12px 20px;font-weight:bold;cursor:pointer}
+main{padding:25px 5%}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+input,select{background:#151e19;color:white;border:1px solid #294b36;padding:12px;border-radius:7px;min-width:150px}
+input{flex:1}
+h2{font-size:21px;margin:25px 0 16px}
+h2 span{color:#31ed88}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:17px}
+.card{background:#111a15;border:1px solid #1e3326;border-radius:10px;overflow:hidden;cursor:pointer;transition:.2s}
+.card:hover{transform:translateY(-5px);border-color:#30ef89}
+.card img{width:100%;height:205px;object-fit:cover;background:#18251c}
+.card h3{font-size:13px;padding:0 10px;margin:10px 0}
+.card p{font-size:11px;color:#8da798;padding:0 10px 10px;margin:0}
+#status{color:#91ad9b;font-size:13px;margin:15px 0}
+#more{display:block;margin:25px auto}
+.modal{display:none;position:fixed;inset:0;background:#000d;z-index:10;overflow:auto;padding:20px}
+.modalbox{max-width:650px;margin:35px auto;background:#121d16;border:1px solid #315c3e;border-radius:12px;padding:22px}
+.modalbox img{width:125px;float:left;margin:0 18px 12px 0;border-radius:8px}
+.close{float:right;background:#263b2d;color:white;border:0;padding:8px 12px;cursor:pointer}
+.player{clear:both;padding-top:18px}
+video{width:100%;background:#000;border-radius:8px;margin:10px 0}
+footer{text-align:center;padding:35px;color:#819588;border-top:1px solid #203428}
+@media(max-width:600px){nav a{margin-left:8px;font-size:11px}.hero h1{font-size:32px}.hero{padding:45px 6%}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">ANIMORA</div>
+<nav>
+<a href="#">Home</a>
+<a href="#anime">Anime</a>
+<a href="#player">Player</a>
+</nav>
+</header>
+
+<section class="hero">
+<h1>YOUR WORLD OF <span>ANIME</span></h1>
+<p>Discover trending anime, explore new adventures and enjoy your favourite anime collection.</p>
+<button class="btn" onclick="document.getElementById('anime').scrollIntoView()">Explore Anime</button>
+</section>
+
+<main>
+<div class="tools">
+<input id="search" placeholder="Search anime..." oninput="searchAnime()">
+<select id="genre" onchange="filterGenre()">
+<option value="">All Genres</option>
+</select>
+</div>
+
+<h2>Trending <span>Anime</span></h2>
+<div id="status">Connecting to AniList...</div>
+<div class="grid" id="anime"></div>
+<button class="btn" id="more" onclick="loadMore()">Load More</button>
+</main>
+
+<div class="modal" id="details">
+<div class="modalbox">
+<button class="close" onclick="closeDetails()">Close ✕</button>
+<div id="detailContent"></div>
+<div class="player" id="player">
+<h3>ANIMORA VIDEO PLAYER</h3>
+<video id="video" controls playsinline></video>
+<label>Video Stream URL (.m3u8 or MP4)</label><br>
+<input id="videoURL" placeholder="Enter your authorised video URL">
+<button class="btn" onclick="playVideo()">Play</button>
+<br><br>
+<label>Audio Language</label><br>
+<select id="audioLanguage" onchange="changeAudio()">
+<option value="">Select Audio Track</option>
+<option value="Japanese">Japanese</option>
+<option value="English">English</option>
+<option value="Urdu">Urdu</option>
+</select>
+<input id="audioURL" placeholder="Selected language audio URL">
+<button class="btn" onclick="playAudio()">Load Audio</button>
+<p style="color:#9aaf9f;font-size:12px">Audio requires a matching synchronized audio file. HLS multi-audio requires a compatible HLS player and playlist.</p>
+</div>
+</div>
+</div>
+
+<footer>ANIMORA © 2026 | Anime Streaming Experience</footer>
+
+<script>
+const API="https://graphql.anilist.co";
+let page=1, allAnime=[], currentGenre="";
+
+async function request(query,variables={}){
+ const response=await fetch(API,{
+  method:"POST",
+  headers:{"Content-Type":"application/json","Accept":"application/json"},
+  body:JSON.stringify({query,variables})
+ });
+ if(!response.ok) throw new Error("API request failed: "+response.status);
+ const result=await response.json();
+ if(result.errors) throw new Error(result.errors[0].message);
+ return result.data;
+}
+
+async function loadAnime(){
+ const status=document.getElementById("status");
+ status.textContent="Loading anime from AniList...";
+ try{
+  const query=`query($page:Int){
+   Page(page:$page,perPage:24){
+    media(type:ANIME,sort:TRENDING_DESC){
+     id
+     title{english romaji}
+     coverImage{large}
+     averageScore
+     episodes
+     genres
+     description(asHtml:false)
+     seasonYear
+    }
+   }
+  }`;
+  const data=await request(query,{page});
+  const items=data.Page.media;
+  allAnime=allAnime.concat(items);
+  render(items);
+  status.textContent="Showing anime from AniList";
+  document.getElementById("more").style.display="block";
+  populateGenres();
+ }catch(error){
+  status.textContent="Unable to load anime. Check your internet and try again. "+error.message;
+ }
+}
+
+function render(items){
+ const grid=document.getElementById("anime");
+ items.forEach(a=>{
+  const card=document.createElement("div");
+  card.className="card";
+  const img=document.createElement("img");
+  img.src=a.coverImage.large;
+  img.alt=a.title.english||a.title.romaji;
+  const title=document.createElement("h3");
+  title.textContent=a.title.english||a.title.romaji;
+  const info=document.createElement("p");
+  info.textContent="★ "+(a.averageScore||"N/A")+" · "+(a.episodes||"?")+" Episodes";
+  card.append(img,title,info);
+  card.onclick=()=>showDetails(a);
+  grid.appendChild(card);
+ });
+}
+
+function populateGenres(){
+ const select=document.getElementById("genre");
+ const genres=[...new Set(allAnime.flatMap(a=>a.genres))].sort();
+ const current=select.value;
+ select.innerHTML='<option value="">All Genres</option>';
+ genres.forEach(g=>{
+  const option=document.createElement("option");
+  option.value=g;option.textContent=g;select.appendChild(option);
+ });
+ select.value=current;
+}
+
+function searchAnime(){
+ const term=document.getElementById("search").value.toLowerCase();
+ const genre=document.getElementById("genre").value;
+ document.getElementById("anime").innerHTML="";
+ render(allAnime.filter(a=>
+  ((a.title.english||a.title.romaji||"").toLowerCase().includes(term))&&
+  (!genre||a.genres.includes(genre))
+ ));
+}
+
+function filterGenre(){searchAnime()}
+
+function loadMore(){
+ page++;
+ loadAnime();
+}
+
+function showDetails(a){
+ const content=document.getElementById("detailContent");
+ content.innerHTML="";
+ const img=document.createElement("img");
+ img.src=a.coverImage.large;
+ const title=document.createElement("h2");
+ title.textContent=a.title.english||a.title.romaji;
+ const score=document.createElement("p");
+ score.textContent="Rating: "+(a.averageScore||"N/A")+"/100";
+ const genres=document.createElement("p");
+ genres.textContent="Genres: "+a.genres.join(", ");
+ const description=document.createElement("p");
+ description.textContent=a.description||"No description available.";
+ content.append(img,title,score,genres,description);
+ document.getElementById("details").style.display="block";
+}
+
+function closeDetails(){
+ document.getElementById("details").style.display="none";
+}
+
+function playVideo(){
+ const url=document.getElementById("videoURL").value.trim();
+ if(!url)return alert("Enter a video stream URL first.");
+ const video=document.getElementById("video");
+ video.src=url;
+ video.play().catch(()=>alert("This stream format may need an HLS-compatible player."));
+}
+
+function changeAudio(){
+ const language=document.getElementById("audioLanguage").value;
+ document.getElementById("audioURL").placeholder=
+ "Enter synchronized "+language+" audio URL";
+}
+
+function playAudio(){
+ const url=document.getElementById("audioURL").value.trim();
+ if(!url)return alert("Enter an audio file URL first.");
+ const video=document.getElementById("video");
+ let audio=document.getElementById("externalAudio");
+ if(!audio){
+  audio=document.createElement("audio");
+  audio.id="externalAudio";
+  audio.controls=true;
+  video.after(audio);
+ }
+ audio.src=url;
+ audio.currentTime=video.currentTime;
+ video.addEventListener("seeked",()=>{audio.currentTime=video.currentTime});
+ video.addEventListener("play",()=>audio.play().catch(()=>{}));
+ video.addEventListener("pause",()=>audio.pause());
+ audio.play().catch(()=>alert("Audio could not be played. Check the audio URL."));
+}
+
+loadAnime();
+</script>
+</body>
+  </html>
+
