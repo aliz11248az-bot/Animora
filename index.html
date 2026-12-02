@@ -361,7 +361,60 @@ function changeAudio() {
   hls.audioTrack = index;
  }
 }
+async function loadAnimeify() {
+  const statusEl = document.getElementById("status");
+  const url = "https://animeify-api.p.rapidapi.com/";
+  const options = {
+    method: "GET",
+    headers: {
+      "x-rapidapi-host": "animeify-api.p.rapidapi.com",
+      "x-rapidapi-key": "7d3b5fae50mshcfe35ff6a577ccdp1bbcf9jsnfd0d52175822"
+    }
+  };
 
+  try {
+    const response = await fetch(url, options);
+    const data = await response.json();
+    console.log("Animeify API response:", data);
+
+    const list = Array.isArray(data) ? data : (data.data || data.results || data.anime || []);
+
+    if (list.length > 0 && typeof render === "function") {
+      const normalized = list.map((item, idx) => ({
+        id: item.id || idx,
+        title: {
+          english: item.title?.english || item.title || item.name || "Untitled",
+          romaji: item.title?.romaji || item.romaji || ""
+        },
+        coverImage: {
+          large: item.coverImage?.large || item.image || item.poster || item.thumbnail || ""
+        },
+        averageScore: item.averageScore || item.score || item.rating || null,
+        episodes: item.episodes || null,
+        genres: Array.isArray(item.genres) ? item.genres : [],
+        description: item.description || item.synopsis || "",
+        seasonYear: item.seasonYear || item.year || "",
+        format: item.format || item.type || ""
+      }));
+
+      allAnime = allAnime.concat(normalized);
+      render(allAnime);
+      if (typeof populateGenres === "function") {
+        populateGenres();
+      }
+      if (statusEl) {
+        statusEl.textContent = "Connected to Animeify. " + normalized.length + " items loaded.";
+      }
+    } else if (statusEl) {
+      statusEl.textContent = "Animeify responded, check console for data structure.";
+    }
+  } catch (error) {
+    console.error("Animeify API Error:", error);
+    if (statusEl) {
+      statusEl.textContent = "Animeify API Error: " + error.message;
+    }
+  }
+}
 loadAnime();
 </script>
 </body>
